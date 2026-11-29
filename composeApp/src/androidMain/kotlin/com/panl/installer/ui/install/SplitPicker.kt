@@ -105,10 +105,20 @@ private fun SplitPickerDialog(
     onConfirm: (Set<String>) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
+    val context = androidx.compose.ui.platform.LocalContext.current
     val all = remember(info) { info.splits.map { it.absolutePath } }
+    // 按本机 ABI / 密度 / 语言判断哪些分片用得上（见 core/SplitCompat）
+    val analyzed = remember(info) { com.panl.installer.core.SplitCompat.analyze(context, info.splits) }
+    val deviceSummary = remember { com.panl.installer.core.SplitCompat.deviceSummary(context) }
+    // 默认只勾「本机兼容」的那几个；不兼容的仍然列出来，手动能勾
     var selected by remember(info) {
-        mutableStateOf(info.selectedSplits.ifEmpty { all.toSet() })
+        mutableStateOf(
+            info.selectedSplits.ifEmpty {
+                analyzed.filter { it.compatible }.map { it.file.absolutePath }.toSet()
+            }
+        )
     }
+    var onlyCompatible by remember(info) { androidx.compose.runtime.mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -145,13 +155,38 @@ private fun SplitPickerDialog(
             Spacer(Modifier.height(4.dp))
             Text(
                 tr(
-                    "base.apk 必装，其余分片可以按需勾选",
-                    "base.apk is required; other splits are optional"
+                    "base.apk 必装；默认勾选与这台设备匹配的分片",
+                    "base.apk is required; splits matching this device are pre-selected"
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                tr("本机：$deviceSummary", "This device: $deviceSummary"),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.primary
+            )
+            Spacer(Modifier.height(8.dp))
+
+            // 只看兼容项：分片多的包（几百个语言包）开了它才好找
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    tr("只显示本机兼容", "Compatible only"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurface
+                )
+                Spacer(Modifier.weight(1f))
+                com.panl.pui.PuiSwitch(
+                    checked = onlyCompatible,
+                    onChange = { onlyCompatible = it },
+                    modifier = Modifier.height(26.dp)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
 
             Column(
                 Modifier
@@ -166,17 +201,21 @@ private fun SplitPickerDialog(
                     enabled = false,
                     onClick = {}
                 )
-                info.splits.forEach { file ->
-                    val key = file.absolutePath
-                    SplitRow(
-                        name = file.name,
-                        checked = key in selected,
-                        enabled = true,
-                        onClick = {
-                            selected = if (key in selected) selected - key else selected + key
-                        }
-                    )
-                }
+                analyzed
+                    .filter { !onlyCompatible || it.compatible }
+                    .forEach { split ->
+                        val key = split.file.absolutePath
+                        SplitRow(
+                            name = split.file.name,
+                            tag = "${com.panl.installer.core.SplitCompat.kindLabel(split.kind)} · ${split.token}",
+                            compatible = split.compatible,
+                            checked = key in selected,
+                            enabled = true,
+                            onClick = {
+                                selected = if (key in selected) selected - key else selected + key
+                            }
+                        )
+                    }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -216,7 +255,9 @@ private fun SplitRow(
     name: String,
     checked: Boolean,
     enabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    tag: String? = null,
+    compatible: Boolean = true
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -244,12 +285,28 @@ private fun SplitRow(
             }
         }
         Spacer(Modifier.width(12.dp))
-        Text(
-            text = name,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (enabled) scheme.onSurface else scheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = when {
+                    !enabled -> scheme.onSurfaceVariant
+                    compatible -> scheme.onSurface
+                    // 不兼容的压暗一点，但还能点
+                    else -> scheme.onSurface.copy(alpha = 0.55f)
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (tag != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (compatible) tag else tr("$tag · 本机用不到", "$tag · not for this device"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (compatible) scheme.onSurfaceVariant
+                    else scheme.error.copy(alpha = 0.7f)
+                )
+            }
+        }
     }
 }
