@@ -238,7 +238,9 @@ fun SettingsScreen(topPad: Dp) {
             Spacer(Modifier.height(18.dp))
             PuiGroup(title = null) {
                 PuiListRow(
-                    icon = PuiIcon.Touch,
+                    icon = null,
+                    // 和振动反馈页里行内图标同一张图（Smartphone_Vibration.svg 矢量化的那份）
+                    iconPainter = painterResource(R.drawable.ic_phone_vibration),
                     title = tr("振动反馈", "Haptic feedback"),
                     subtitle = tr("按场景调节强度，可关到零", "Per-scene intensity, down to off"),
                     showDivider = true,
