@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -270,4 +271,33 @@ private fun Context.findActivity(): Activity? {
         ctx = ctx.baseContext
     }
     return null
+}
+
+/**
+ * metaball：先高斯模糊再做 alpha 阈值（ColorMatrix 只放大 alpha 通道），
+ * 模糊后相邻形状的重叠区会被抬回不透明，于是自动「长出脖子」连成一片。
+ * 需要 RenderEffect（API 31+），低版本或不支持时退化成普通图形，不影响布局。
+ */
+@Composable
+actual fun Modifier.puiMetaball(blur: Dp, alphaBoost: Float): Modifier {
+    val r = with(LocalDensity.current) { blur.toPx() / 2f }
+    return this.graphicsLayer {
+        // 只动 alpha：RGB 原样保留，否则填充色会被抹成黑/白
+        val matrix = android.graphics.ColorMatrix(
+            floatArrayOf(
+                1f, 0f, 0f, 0f, 0f,
+                0f, 1f, 0f, 0f, 0f,
+                0f, 0f, 1f, 0f, 0f,
+                0f, 0f, 0f, alphaBoost, -alphaBoost * 127f
+            )
+        )
+        val filter = android.graphics.ColorMatrixColorFilter(matrix)
+        renderEffect = android.graphics.RenderEffect
+            .createColorFilterEffect(
+                filter,
+                android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP)
+            )
+            .asComposeRenderEffect()
+        compositingStrategy = CompositingStrategy.Offscreen
+    }
 }

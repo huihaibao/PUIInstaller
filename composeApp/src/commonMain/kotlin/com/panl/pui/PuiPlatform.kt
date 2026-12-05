@@ -33,6 +33,13 @@ enum class HapticScene { EDGE, TOGGLE, SELECT, INSTALL }
 @Composable
 expect fun rememberTickHaptic(): () -> Unit
 
+/**
+ * 把这一层里的形状「融」成一团：先高斯模糊，再用 alpha 阈值把边缘收硬。
+ * NavBar 选中胶囊在格子间流动时的「粘连」观感就靠它（metaball）。
+ */
+@Composable
+expect fun Modifier.puiMetaball(blur: Dp = 9.dp, alphaBoost: Float = 20f): Modifier
+
 /** 按场景取一个触感回调：内部按设置里的强度下发，强度为 0 时不震。 */
 @Composable
 expect fun rememberSceneHaptic(scene: HapticScene): () -> Unit
