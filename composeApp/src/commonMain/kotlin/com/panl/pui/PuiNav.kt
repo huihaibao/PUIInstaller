@@ -857,9 +857,15 @@ fun PuiFloatingNavBar(
     }
 }
 
-/** 顶部模糊带高度 = 状态栏高度 + [extra]。 */
+/**
+ * 顶部模糊带高度 = 状态栏高度 + [extra]。
+ *
+ * 1.0.164 把这个 extra 从 64dp 提到了 112dp，实测盖住了首屏第一张卡片的上半截，
+ * 所以这里整体取一半（88dp 左右）—— 既保住标题不被内容压到，又不再吃掉正文。
+ */
 @Composable
-fun rememberPuiTopBlurHeight(extra: Dp = 112.dp): Dp = rememberStatusBarHeight() + extra
+fun rememberPuiTopBlurHeight(extra: Dp = 112.dp): Dp =
+    (rememberStatusBarHeight() + extra) / 2
 
 /**
  * 底部渐隐遮罩：[PuiTopFade] 的镜像 —— 从完全透明渐变到 [color]，贴在底部。
