@@ -49,7 +49,10 @@ fun MainShell() {
     val pagerState = rememberPagerState { 4 }
     val scope = rememberCoroutineScope()
     val navBarH = rememberNavigationBarHeight()
-    val blurH = rememberPuiTopBlurHeight(extra = 32.dp)
+    // 四个主 tab 页的模糊带要比其它页面高 40%（用户要求）：其它页用默认值 ≈78dp，
+    // 这里 extra 取回默认的 112dp 再整体 ×1.4 ≈ 109dp。
+    // topPad 与模糊带是同一个值 —— 内容恰好从模糊区下沿开始，标题不会被糊到。
+    val blurH = rememberPuiTopBlurHeight(extra = 112.dp) * 1.4f
     val density = LocalDensity.current.density
     val settings = Settings.get(LocalContext.current)
 
