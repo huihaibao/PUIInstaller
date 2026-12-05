@@ -291,30 +291,20 @@ private fun AppearanceScreen() {
 
             item {
                 Spacer(Modifier.height(18.dp))
+                // 新版 PUI 导航栏是「纯色栏体 + 果冻胶囊」，库里去掉了毛玻璃那套参数，
+                // 原来的模糊半径 / 背景不透明度两个滑杆已经没有作用，改成一行说明，
+                // 免得留两个拖了没反应的滑杆。
                 PuiGroup(title = tr("导航栏", "Navigation bar")) {
-                    PuiSliderRow(
+                    PuiListRow(
                         icon = PuiIcon.Glow,
-                        label = tr("模糊半径", "Blur radius"),
-                        value = settings.navBlurPx,
-                        enabled = settings.blurEnabled,
-                        min = 2,
-                        max = 64,
-                        suffix = "px",
-                        showDivider = true,
-                        step = 1,
-                        onChange = { settings.navBlurPx = it }
-                    )
-                    PuiSliderRow(
-                        icon = PuiIcon.Sun,
-                        label = tr("背景不透明度", "Background opacity"),
-                        value = settings.navGlassPercent,
-                        enabled = true,
-                        min = 0,
-                        max = 100,
-                        suffix = "%",
+                        title = tr("新版纯色胶囊", "Solid capsule"),
+                        subtitle = tr(
+                            "选中项用一块超椭圆高亮，背景保持纯色（不再支持毛玻璃）",
+                            "The selected tab gets a squircle highlight; the bar itself stays solid"
+                        ),
                         showDivider = false,
-                        step = 10,
-                        onChange = { settings.navGlassPercent = it }
+                        showChevron = false,
+                        onClick = null
                     )
                 }
             }

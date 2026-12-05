@@ -442,12 +442,7 @@ fun PuiFloatingNavBar(
     val dark = colors.background.luminance() < 0.5f
     // 纯色方案：不做毛玻璃、不留透明度。
     // 暗色 NavBar #FF252527 / 胶囊 #FF333335；亮色 NavBar #FFFCF8F9 / 胶囊 #FFEFEDF0
-    // glassAlpha 是应用侧「导航栏透明度」设置（0f 全透 ~ 1f 预设值）。
-    // 新版库改成了纯色方案，参数还在但不再参与绘制，这里把它乘回填充色，
-    // 免得我们设置里那个滑杆变成摆设。
-    val glassFill = (if (dark) NAV_FILL_DARK else NAV_FILL_LIGHT).let {
-        if (glassAlpha >= 1f) it else it.copy(alpha = (it.alpha * glassAlpha).coerceIn(0f, 1f))
-    }
+    val glassFill = if (dark) NAV_FILL_DARK else NAV_FILL_LIGHT
     val pillFill = if (dark) PILL_FILL_DARK else PILL_FILL_LIGHT
     // 纯色方案下不再描边（描边本身带透明度，会出现「一圈半透明亮边」）
     val glassEdge = Color.Transparent

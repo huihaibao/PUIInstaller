@@ -120,10 +120,8 @@ fun MainShell() {
                 }
             },
             icons = NAV_ICONS,
-            // 新版库默认的「果冻胶囊」选中态需要配套的 backdrop 参数，
-            // 我们传了真实模糊源时会和镜片层打架（选中块会溢出栏体），
-            // 所以这一版先只取新版几何（62dp 高 / 13dp 内边距 / 超椭圆圆角），lens 仍然关着
-            showLens = false,
+            // 新版 NavBar 的标志性样式：选中项一块果冻胶囊（superellipse + metaball）
+            showLens = true,
             // 首页 / 历史 / 设置用官方矢量图，中间「应用」继续用 PUI 的网格图标
             iconContent = { index, tint ->
                 when (index) {
@@ -134,9 +132,9 @@ fun MainShell() {
                 }
             },
             itemWidth = itemWidth,
-            // 新版栏体是半透明填充，模糊靠 pager 图层的蒙版透上来（和我们「导航栏透明度」
-            // 设置配合：50% 时就是磨砂玻璃观感）；不传 backdrop 就会变成漏字
-            backdrop = if (blurOn) backdrop else null,
+            // 新版是纯色栏体，官方示例这里传 null；传了 backdrop 反而会在纯色底下
+            // 多做一遍模糊蒙版，白耗一次离屏渲染
+            backdrop = null,
             glassAlpha = settings.navGlassPercent / 100f,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
