@@ -419,7 +419,7 @@ class InstallController(
                 val module = withContext(Dispatchers.IO) { com.panl.installer.core.ModuleInspector.inspect(file) }
                 if (module != null) {
                     val mode = withContext(Dispatchers.IO) { com.panl.installer.core.ModuleInstaller.detect() }
-                    state = InstallUiState.ModuleConfirm(module, mode)
+                    state = InstallUiState.ModuleConfirm(module, mode, installApks = settings.installModuleApks)
                     return@launch
                 }
             }
@@ -1433,7 +1433,7 @@ class InstallController(
             val mode = withContext(Dispatchers.IO) {
                 com.panl.installer.core.ModuleInstaller.detect()
             }
-            state = InstallUiState.ModuleConfirm(module, mode)
+            state = InstallUiState.ModuleConfirm(module, mode, installApks = settings.installModuleApks)
         }
     }
 

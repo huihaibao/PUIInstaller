@@ -151,6 +151,20 @@ private fun InstallSettingsScreen() {
                         subtitle = tr("检查 zip 结构与 AndroidManifest", "Check the zip structure and AndroidManifest"),
                         checked = settings.verifyBeforeInstall,
                         onChange = { settings.verifyBeforeInstall = it },
+                        showDivider = true
+                    )
+                    // 模块包里带的 APK（LSPosed 的管理器那种）：总开关在这里，
+                    // 单个模块的确认页上还有一次「这次要不要装」的勾选
+                    PuiSwitchRow(
+                        icon = null,
+                        iconPainter = painterResource(R.drawable.ic_3d_cube_scan),
+                        title = tr("模块内 APK 一并安装", "Install APKs inside modules"),
+                        subtitle = tr(
+                            "刷入模块后顺带装上包里自带的 APK（如 LSPosed 管理器）",
+                            "Also install APKs bundled in the module, e.g. the LSPosed manager"
+                        ),
+                        checked = settings.installModuleApks,
+                        onChange = { settings.installModuleApks = it },
                         showDivider = false
                     )
                 }

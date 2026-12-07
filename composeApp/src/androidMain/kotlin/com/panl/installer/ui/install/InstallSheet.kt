@@ -1296,7 +1296,9 @@ internal fun ModuleSheet(
                         )
                     }
                     // 模块包里自带的 APK（LSPosed 这类会把管理器打进来）：先问一句要不要一起装
-                    if (st.module.apks.isNotEmpty() && st.output == null) {
+                    if (st.module.apks.isNotEmpty() && st.output == null &&
+                        com.panl.installer.core.Settings.get(androidx.compose.ui.platform.LocalContext.current).installModuleApks
+                    ) {
                         Spacer(Modifier.height(12.dp))
                         Text(
                             tr(
