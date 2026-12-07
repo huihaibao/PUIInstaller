@@ -117,7 +117,7 @@ private fun InstallSettingsScreen() {
                     PuiSwitchRow(
                         icon = PuiIcon.Trash,
                         title = tr("安装后删除安装包", "Delete APK after install"),
-                        subtitle = tr("安装成功后删除源 APK 文件", "Remove the source APK once installed"),
+                        subtitle = "",
                         checked = settings.deleteApkAfterInstall,
                         onChange = {
                             settings.deleteApkAfterInstall = it
@@ -148,7 +148,7 @@ private fun InstallSettingsScreen() {
                         icon = null,
                         iconPainter = painterResource(R.drawable.ic_check),
                         title = tr("安装前校验", "Verify before install"),
-                        subtitle = tr("检查 zip 结构与 AndroidManifest", "Check the zip structure and AndroidManifest"),
+                        subtitle = "",
                         checked = settings.verifyBeforeInstall,
                         onChange = { settings.verifyBeforeInstall = it },
                         showDivider = true
@@ -159,10 +159,7 @@ private fun InstallSettingsScreen() {
                         icon = null,
                         iconPainter = painterResource(R.drawable.ic_3d_cube_scan),
                         title = tr("模块内 APK 一并安装", "Install APKs inside modules"),
-                        subtitle = tr(
-                            "刷入模块后顺带装上包里自带的 APK（如 LSPosed 管理器）",
-                            "Also install APKs bundled in the module, e.g. the LSPosed manager"
-                        ),
+                        subtitle = "",
                         checked = settings.installModuleApks,
                         onChange = { settings.installModuleApks = it },
                         showDivider = false
@@ -176,10 +173,7 @@ private fun InstallSettingsScreen() {
                     PuiSwitchRow(
                         icon = PuiIcon.Trash,
                         title = tr("自动卸载", "Uninstall without asking"),
-                        subtitle = tr(
-                            "点「卸载」直接卸载，不再二次确认（应用数据一并删除）",
-                            "Uninstall right away without a second confirmation (app data is deleted)"
-                        ),
+                        subtitle = "",
                         checked = settings.autoUninstall,
                         onChange = {
                             // 危险开关：打开前先说明一次，确认了才真的开
