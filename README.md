@@ -2,8 +2,18 @@
 
 我懒，所以README.md是大肥鱼写的。
 
-用 **PUI 设计系统**重写的系统安装器，替换 ColorOS 17 / Android 17 上的
-`com.android.packageinstaller`（AOSP PackageInstaller 17.7.4）。
+用 **PUI 设计系统**重写的系统安装器，替换 ColorOS 17 / Android 17 上的系统安装器
+（AOSP PackageInstaller 17.7.4 / ColorOS 的 GooglePackageInstaller）。
+
+同一份代码出 **两个包名**，互不影响：
+
+| 变体 | applicationId | 用途 |
+|---|---|---|
+| 默认（aosp） | `com.android.packageinstaller` | AOSP / 大多数 ROM 的系统安装器 |
+| `-PpuiVariant=google` | `com.google.android.packageinstaller` | Pixel / ColorOS 等带「Google 安装器」的 ROM |
+
+模块会按设备上实际存在的系统安装器挑：谁在就接管谁（两个都在就都接管）。
+两个 APK 也可以同时装在一台机器上共存（包名不同，互不覆盖）。
 
 界面全部是 Compose + PUI 组件（灰底白卡、非凡洋红、20dp 圆角、悬浮胶囊导航栏），
 安装能力走 `PackageInstaller` 会话，系统安装器身份带来静默安装 / 静默卸载。
@@ -16,23 +26,40 @@ PUIInstaller/
 │   │   ├── core/          APK 解析、签名识别、安装引擎、设置、通知
 │   │   └── ui/            首页 / 安装页 / 卸载页 / 设置 / 签名检测 / 应用商店能力
 │   └── res/               自适应图标（含 -night 深色渐变底）、主题
-└── tools/build.sh         构建 → zipalign → AOSP testkey 签名
+├── magisk/                KernelSU / APatch / Magisk 模块
+│   ├── customize.sh       挑包名 → 放模块树 / 拷到 /data/adb/pui_installer → 写 install.conf
+│   ├── post-fs-data.sh    开机早期把 APK bind 到 /my_product 这类挂不上的分区
+│   ├── service.sh         组件自愈 + mount 模式的 /data/app 兜底
+│   └── webroot/           KernelSU WebUI 状态页
+└── tools/build.sh         两个变体：构建 → zipalign → AOSP testkey 签名
 ```
 
 ---
 
 ## 一、
 
-设备上的系统安装器位于 `/system_ext/priv-app/PackageInstaller/`，签名是 **AOSP testkey**
-（`CN=Android, O=Android`，SHA-256 `a40da80a…`）。这份 APK 用同一把公开测试密钥签名，
-因此可以：
+设备上的系统安装器有两种来路，模块都支持：
+
+| 包名 | 典型路径 | 签名 |
+|---|---|---|
+| `com.android.packageinstaller` | `/system_ext/priv-app/PackageInstaller/` | AOSP testkey（公开） |
+| `com.google.android.packageinstaller` | ColorOS 17：`/my_product/non_overlay/priv-app/GooglePackageInstaller/` | OEM 自己重签的（ColorOS 上是 `197f667a…`） |
+
+AOSP 那份用公开测试密钥签名（`CN=Android, O=Android`，SHA-256 `a40da80a…`），
+我们的 APK 用同一把密钥，因此可以：
 
 - 以「系统应用更新」的身份覆盖安装（`UPDATED_SYSTEM_APP`），保留 `PRIVILEGED` 标志；
 - 继续持有 `INSTALL_PACKAGES` / `DELETE_PACKAGES`，实现**静默安装、静默卸载**；
-- 通过 KernelSU 模块直接替换 `/system_ext/priv-app/PackageInstaller/PackageInstaller.apk`。
+- 通过 KernelSU 模块直接替换系统分区里的 APK。
+
+ColorOS 的 Google 安装器是 OEM 重新签过的，testkey 对不上。这里的办法是
+**模块覆盖（mount / bind）**：PMS 开机扫描系统分区时，已经存在的包会沿用
+`packages.xml` 里记的签名、不会拿新 APK 的证书去校验，所以照样能跑、照样保留
+`PRIVILEGED` 与安装权限；但 `adb install -r` / `pm install` 这种“更新”路径会因签名
+不一致被拒，模块里也刻意不对这种包做 `/data/app` 兜底。
 
 > 换 ROM / 换签名后需要重新确认：`apksigner verify --print-certs` 对比系统 APK 的证书。
-> 签名不一致时只能用模块覆盖（且要清掉旧包数据），不能 `adb install -r`。
+> 签名一致时可以 `adb install -r`；不一致时只能模块覆盖（本模块会自动处理）。
 
 ---
 
@@ -157,34 +184,89 @@ LibChecker 里点应用图标 → 用本安装器打开 → 直接进「应用�
 ```bash
 # 需要 JDK 17+；SDK 路径写在 local.properties
 ./tools/build.sh
-# 产物：out/PUIInstaller-<versionName>-<versionCode>.apk
+
+# 产物（一次出两个）：
+#   out/PUIInstaller-<versionName>-<versionCode>.apk           com.android.packageinstaller
+#   out/PUIInstaller-google-<versionName>-<versionCode>.apk    com.google.android.packageinstaller
+
+# 只出某一个变体（CI / 调试用）：
+./gradlew :composeApp:assembleRelease -PpuiVariant=google
 ```
 
-脚本做三件事：`assembleRelease` → `zipalign -p 4` → `apksigner` 用
-`keys/testkey.pk8` + `keys/testkey.x509.pem` 签名（v1+v2+v3）。
+脚本对每个变体做：`assembleRelease` → `zipalign -P 16 4` → `apksigner` 用
+`testkey.pk8` + `testkey.x509.pem` 签名（v1+v2+v3），再逐个校验证书指纹 / v3 / 16 KB 对齐。
+两个变体的 `applicationId` 不同，但代码、资源、签名完全一样。
 
 密钥来自 AOSP `build/target/product/security/`，是公开的；不要用它签任何要分发的应用。
+密钥目录默认 `/d/APK/keys`，可以用 `KEYS_DIR=/path/to/keys` 覆盖。
+
+打模块：
+
+```bash
+python3 tools/build-module.py
+# 产物：D:/APK/PUIInstaller-<versionName>-magisk.zip（没有 D: 时落到 out/ 下）
+```
+
+模块里同时带两份 APK（`files/PackageInstaller.apk` + `files/GooglePackageInstaller.apk`）。
 
 ---
 
 ## 四、部署到设备
 
-**方式 A：覆盖安装（当前使用）**
+**KernelSU / APatch / Magisk 模块（唯一方式）**
 
 ```bash
-adb install -r out/PUIInstaller-2.0.0-17700200.apk
+ksud module install out/PUIInstaller-3.8.73-magisk.zip
+# 或者管理器里「从本地安装」选 zip
 ```
 
-系统会把它当作系统安装器的更新，保留 `PRIVILEGED` 与安装权限。
+安装思路是 **mount 覆盖原安装器**，不走 `pm install`：
 
-**方式 B：KernelSU 模块**
+1. `customize.sh` 用 `pm path` 找 `com.android.packageinstaller` /
+   `com.google.android.packageinstaller`，谁在系统分区就接管谁；
+2. 标准分区 → 放进模块的 `system` 树，交给 magic mount / metamodule；
+3. 没有 `/system` 软链的分区（ColorOS 的 `/my_product`）→ 拷到
+   `/data/adb/pui_installer/`，`mount --bind` 到原路径；
+4. 安装时立刻 `umount -l` + `mount --bind` 一次，并清掉 PMS 的解析缓存
+   （`/data/system/package_cache/<APK 名>-*`）—— 不清的话软重启后 PMS 仍会拿
+   旧解析结果，版本号会停厂商的 37、组件也还是原厂的；
+5. 写 `install.conf`，`post-fs-data.sh` / `service.sh` / `action.sh` /
+   `uninstall.sh` 都读它。
 
-把 APK 放到模块的 `system/system_ext/priv-app/PackageInstaller/PackageInstaller.apk`，
-重启后由 magic mount 覆盖系统分区里的原 APK。模块目录：
+临时 root / late-load 模式只需要 **软重启一次**（`ksud soft-reboot`）让 PMS
+重新扫描，不用硬重启。之后每次开机 late-load 时 `post-fs-data.sh` 会重新挂载并
+清缓存。
+
+模块目录形如（安装器就在模块文件夹里，不会“消失”在别的目录）：
 
 ```
 /data/adb/modules/PUIAOSPPackageInstall/
-└── system/system_ext/priv-app/PackageInstaller/PackageInstaller.apk
+├── files/GooglePackageInstaller.apk                  # bind 源（模块里留一份）
+│   └── （AOSP 设备则是 files/PackageInstaller.apk）
+├── system/system_ext/priv-app/PackageInstaller/…      # mount 模式才有的模块树
+├── install.conf
+├── post-fs-data.sh
+├── service.sh
+└── webroot/
 ```
+
+`post-fs-data.sh` 的细节：挂载前先 `umount -l`（旧挂载的源文件被替换后 root 会是
+`/deleted`，直接叠加 bind 会 ENOENT；懒卸载只摘挂载点，正在运行的安装器进程不受影响），
+挂完再清一次解析缓存。
+
+**两个包名共存**
+
+两份 APK 包名不同，目标包名没被系统占用时可以直接再装一份（例如在 AOSP 安装器
+的机器上装 `com.google.android.packageinstaller`），桌面会出现两个「PUI 安装器」，
+设置 / 数据 / 签名检测互不影响。在模块里同时接管两个包名的设备上，两个都是
+系统安装器身份。
+
+**卸载 / 回滚**
+
+管理器里卸载模块并重启：`uninstall.sh` 会 `umount -l` 摘掉挂载、清掉解析缓存、
+删掉 `/data/adb/pui_installer`，系统分区里的原 APK 从头到尾没被改动，重启即恢复原样。
+
+> 不提供 `adb install -r` / `pm install` 的覆盖方式：ColorOS 的 Google 安装器是
+> OEM 签名，和我们用的 testkey 不一致，pm 路径必被拒；mount 才是可行的那条路。
 
 ---
