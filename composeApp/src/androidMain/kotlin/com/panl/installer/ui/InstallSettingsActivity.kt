@@ -40,6 +40,7 @@ import com.panl.installer.core.Settings
 import com.panl.installer.i18n.tr
 import com.panl.installer.ui.theme.InstallerTheme
 import com.panl.pui.LocalWallpaperAccent
+import com.panl.installer.ui.components.puiCardBackdropBlur
 import com.panl.pui.PuiDialog
 import com.panl.pui.PuiDivider
 import com.panl.pui.PuiGroup
@@ -94,6 +95,11 @@ private fun InstallSettingsScreen() {
         LazyColumn(
             Modifier
                 .fillMaxSize()
+                // 两个说明弹窗打开时把页面糊掉（之前只有压暗层，背后文字还是清清楚楚）
+                .puiCardBackdropBlur(
+                    showDeleteNotice || showAutoUninstallWarning,
+                    (settings.cardBlurPx / density).dp
+                )
                 .puiEdgeHaptic()
                 .then(
                     if (settings.blurEnabled) {
