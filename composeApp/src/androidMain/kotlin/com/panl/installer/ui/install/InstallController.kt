@@ -92,7 +92,11 @@ sealed interface InstallUiState {
         /** 阶段附注，比如检测到的 root 名称、模块 id。 */
         val stageNote: String? = null,
         /** 刷写过程中安装脚本的实时输出（一行一条）。 */
-        val log: List<String> = emptyList()
+        val log: List<String> = emptyList(),
+        /** 是否在刷入成功后，把模块包里自带的 APK 一并装上（如 LSPosed 的管理器）。 */
+        val installApks: Boolean = true,
+        /** 装完的汇总（成功/失败各几个），没装就是 null。 */
+        val apkSummary: String? = null
     ) : InstallUiState
 
     /** 系统把别的应用创建的安装会话丢过来确认。 */
@@ -523,6 +527,12 @@ class InstallController(
         load(uri)
     }
 
+    /** 模块确认页里那个「一并安装自带 APK」开关。 */
+    fun setInstallEmbeddedApks(enabled: Boolean) {
+        val st = state as? InstallUiState.ModuleConfirm ?: return
+        state = st.copy(installApks = enabled)
+    }
+
     /**
      * 刷入当前模块：**就在当前页面**跑，安装脚本的输出实时往 [InstallUiState.ModuleConfirm.log] 里追加。
      *
@@ -579,6 +589,77 @@ class InstallController(
                     )
                 )
             }
+
+            // 刷入成功且用户勾了「一并安装」：把包里自带的 APK 装掉
+            val cur = state as? InstallUiState.ModuleConfirm
+            if (result.ok && cur != null && cur.installApks && cur.module.apks.isNotEmpty()) {
+                val summary = installEmbeddedApks(cur)
+                (state as? InstallUiState.ModuleConfirm)?.let {
+                    state = it.copy(apkSummary = summary, log = appendLog(it.log, "- $summary"))
+                }
+            }
+        }
+    }
+
+    /**
+     * 把模块包里自带的 APK 装掉（LSPosed 这类会把管理器打进包里）。
+     *
+     * 解包到 cache 再用和批量安装同一套会话流程装，返回一句中文汇总给界面显示。
+     * 解包失败（zstd 条目）/ 解析失败 / 安装失败都记在汇总里，不抛异常。
+     */
+    private suspend fun installEmbeddedApks(st: InstallUiState.ModuleConfirm): String {
+        val dir = java.io.File(activity.cacheDir, "module_apks").apply { mkdirs() }
+        val entries = com.panl.installer.core.ZipLite.entries(st.module.file).orEmpty()
+        val ok = mutableListOf<String>()
+        val bad = mutableListOf<String>()
+
+        st.module.apks.forEach { name ->
+            val entry = entries.firstOrNull { it.name == name } ?: return@forEach
+            val out = java.io.File(dir, java.io.File(name).name)
+            if (!com.panl.installer.core.ZipLite.extract(st.module.file, entry, out)) {
+                bad += out.name
+                return@forEach
+            }
+            val info = com.panl.installer.core.ApkInspector.inspect(activity, out)
+            if (info == null) {
+                bad += out.name
+                return@forEach
+            }
+            InstallEngine.Bus.outcome = null
+            val sessionId = InstallEngine.install(
+                context = activity,
+                apk = info.file,
+                packageName = info.packageName,
+                allowDowngrade = true,
+                safeMode = settings.safeMode,
+                splits = info.pickedSplits()
+            ) { }
+            if (sessionId == -1) {
+                bad += info.label.ifBlank { out.name }
+                return@forEach
+            }
+            val outcome = withTimeoutOrNull(180_000) {
+                snapshotFlow { InstallEngine.Bus.outcome }.filterNotNull().first()
+            }
+            if (outcome?.success == true) ok += info.label.ifBlank { out.name }
+            else bad += info.label.ifBlank { out.name }
+            com.panl.installer.core.InstallerLog.record(
+                activity, "MODULE",
+                "模块内置 APK ${info.packageName} -> ${outcome?.success == true}"
+            )
+        }
+
+        // 清掉解出来的临时文件（装完就不需要了）
+        runCatching { dir.listFiles()?.forEach { it.delete() } }
+
+        return when {
+            ok.isEmpty() && bad.isEmpty() -> tr("模块内没有可安装的 APK", "No installable APK inside")
+            bad.isEmpty() -> tr("已一并安装：${ok.joinToString("、")}", "Also installed: ${ok.joinToString(", ")}")
+            ok.isEmpty() -> tr("内置 APK 安装失败：${bad.joinToString("、")}", "Embedded APK failed: ${bad.joinToString(", ")}")
+            else -> tr(
+                "已安装 ${ok.size} 个：${ok.joinToString("、")}；失败 ${bad.size} 个",
+                "Installed ${ok.size}: ${ok.joinToString(", ")}; ${bad.size} failed"
+            )
         }
     }
 
